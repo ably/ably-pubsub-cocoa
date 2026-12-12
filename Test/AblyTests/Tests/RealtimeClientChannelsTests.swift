@@ -1,4 +1,5 @@
 import AblyPubSubDevice
+import AblyPubSubDevice.Private
 import Nimble
 import XCTest
 
@@ -82,6 +83,30 @@ class RealtimeClientChannelsTests: XCTestCase {
         let options = RealtimeChannelOptions()
         let channel = client.channels.get(channelName, options: options)
         XCTAssertTrue(channel.options === options)
+    }
+
+    // RTS3c
+    func test__004a__Channels__get__accessing_an_existing_Channel_with_options_should_update_the_options_of_its_REST_channel() throws {
+        let test = Test()
+        let options = ClientOptions(key: "xxxx:xxxx")
+        options.autoConnect = false
+        let client = PubSubClient(options: options)
+        defer { client.dispose(); client.close() }
+        let channelName = test.uniqueChannelName()
+
+        let channel = client.channels.get(channelName)
+        let channelOptions = RealtimeChannelOptions(cipherKey: Crypto.generateRandomKey() as NSData)
+        XCTAssertTrue(client.channels.get(channelName, options: channelOptions).internal === channel.internal)
+
+        // History is fetched and decoded through the REST channel.
+        let restChannel = channel.internal.restChannel
+        XCTAssertTrue(restChannel.options === channelOptions)
+
+        let encoded = channel.internal.dataEncoder.encode("message")
+        XCTAssertNil(encoded.errorInfo)
+        let decoded = restChannel.dataEncoder.decode(encoded.data, encoding: encoded.encoding, updatesDeltaBase: true)
+        XCTAssertNil(decoded.errorInfo)
+        XCTAssertEqual(decoded.data as? String, "message")
     }
 
     // RTS4c

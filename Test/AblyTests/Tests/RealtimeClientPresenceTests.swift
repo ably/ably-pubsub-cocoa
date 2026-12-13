@@ -3800,7 +3800,8 @@ class RealtimeClientPresenceTests: XCTestCase {
         defer { hookEncode.remove() }
 
         var decodeWasCalled = false
-        let hookDecode = channel.internal.dataEncoder.testSuite_injectIntoMethod(after: #selector(ARTDataEncoder.decode(_:encoding:))) {
+        // Presence data isn't a channel message, so it's decoded without touching the delta base (RTL19).
+        let hookDecode = channel.internal.dataEncoder.testSuite_injectIntoMethod(after: #selector(ARTDataEncoder.decode(_:encoding:updatesDeltaBase:))) {
             decodeWasCalled = true
         }
         defer { hookDecode.remove() }

@@ -29,8 +29,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithCipherParams:(ARTCipherParams *_Nullable)params logger:(ARTInternalLog *)logger error:(NSError *_Nullable*_Nullable)error;
 - (ARTDataEncoderOutput *)encode:(id _Nullable)data;
-- (ARTDataEncoderOutput *)decode:(id _Nullable)data encoding:(NSString *_Nullable)encoding;
-- (ARTDataEncoderOutput *)decode:(id _Nullable)data identifier:(NSString *)identifier encoding:(NSString *_Nullable)encoding;
+/// Pass `NO` for `updatesDeltaBase` to leave the stored delta base untouched. RTL19 takes the base from the last message on the channel, so pass `NO` for data that isn't a channel message, such as presence or annotation data.
+- (ARTDataEncoderOutput *)decode:(id _Nullable)data encoding:(NSString *_Nullable)encoding updatesDeltaBase:(BOOL)updatesDeltaBase;
 
 @end
 

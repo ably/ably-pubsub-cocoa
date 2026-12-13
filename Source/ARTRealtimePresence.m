@@ -711,7 +711,7 @@ art_dispatch_sync(_queue, ^{
         ARTPresenceMessage *member = p;
         if (member.data && _dataEncoder) {
             NSError *decodeError = nil;
-            member = [p decodeWithEncoder:_dataEncoder error:&decodeError];
+            member = [p decodeWithEncoder:_dataEncoder updatesDeltaBase:NO error:&decodeError]; // RTL19: not a channel message
             if (decodeError != nil) {
                 ARTErrorInfo *errorInfo = [ARTErrorInfo wrap:[ARTErrorInfo createWithCode:ARTErrorUnableToDecodeMessage message:decodeError.localizedFailureReason] prepend:@"Failed to decode data: "];
                 ARTLogError(self.logger, @"RT:%p C:%p (%@) %@", _realtime, _channel, _channel.name, errorInfo.message);

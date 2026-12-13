@@ -76,7 +76,11 @@
 }
 
 - (id)decodeDataWithEncoder:(ARTDataEncoder*)encoder error:(NSError **)error {
-    ARTDataEncoderOutput *decoded = [encoder decode:self.data encoding:self.encoding];
+    return [self decodeDataWithEncoder:encoder updatesDeltaBase:YES error:error];
+}
+
+- (id)decodeDataWithEncoder:(ARTDataEncoder*)encoder updatesDeltaBase:(BOOL)updatesDeltaBase error:(NSError **)error {
+    ARTDataEncoderOutput *decoded = [encoder decode:self.data encoding:self.encoding updatesDeltaBase:updatesDeltaBase];
     if (decoded.errorInfo && error) {
         *error = [NSError errorWithDomain:ARTAblyErrorDomain code:decoded.errorInfo.code userInfo:@{NSLocalizedDescriptionKey: @"decoding failed",
                                                                                NSLocalizedFailureReasonErrorKey: decoded.errorInfo.message}];

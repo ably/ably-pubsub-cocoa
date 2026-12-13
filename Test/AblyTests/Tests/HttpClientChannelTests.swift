@@ -1273,7 +1273,8 @@ class HttpClientChannelTests: XCTestCase {
 
             let encodedFixture = channel.internal.dataEncoder.decode(
                 fixtureMessage.data,
-                encoding: fixtureMessage.encoding
+                encoding: fixtureMessage.encoding,
+                updatesDeltaBase: true
             )
             XCTAssertEqual(message.data as? NSObject, encodedFixture.data as? NSObject)
         }

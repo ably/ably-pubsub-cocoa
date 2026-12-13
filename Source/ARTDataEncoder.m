@@ -123,13 +123,15 @@
                                             errorInfo:nil];
 }
 
-- (ARTDataEncoderOutput *)decode:(id)data encoding:(NSString *)encoding {
-    return [self decode:data identifier:@"" encoding:encoding];
+- (ARTDataEncoderOutput *)decode:(id)data encoding:(NSString *)encoding updatesDeltaBase:(BOOL)updatesDeltaBase {
+    return [self decode:data identifier:@"" encoding:encoding updatesDeltaBase:updatesDeltaBase];
 }
 
-- (ARTDataEncoderOutput *)decode:(id)data identifier:(NSString *)identifier encoding:(NSString *)encoding {
+- (ARTDataEncoderOutput *)decode:(id)data identifier:(NSString *)identifier encoding:(NSString *)encoding updatesDeltaBase:(BOOL)updatesDeltaBase {
     if (!data || !encoding ) {
-        [self setDeltaCodecBase:data identifier:identifier];
+        if (updatesDeltaBase) {
+            [self setDeltaCodecBase:data identifier:identifier];
+        }
         return [[ARTDataEncoderOutput alloc] initWithData:data encoding:encoding errorInfo:nil];
     }
 
@@ -137,7 +139,7 @@
     NSArray *encodings = [encoding componentsSeparatedByString:@"/"];
     NSString *outputEncoding = [NSString stringWithString:encoding];
 
-    if (!([[encodings lastObject] isEqualToString: @"base64"] || [encodings containsObject:@"vcdiff"])) {
+    if (updatesDeltaBase && !([[encodings lastObject] isEqualToString: @"base64"] || [encodings containsObject:@"vcdiff"])) {
         // RTL19d2: Non-Base64-encoded non-delta message
         [self setDeltaCodecBase:data identifier:identifier];
     }
@@ -158,7 +160,7 @@
                                                  message:[NSString stringWithFormat:@"invalid data type for 'base64' decoding: '%@'", [data class]]];
             }
 
-            if (i == [encodings count] && ![encodings containsObject:@"vcdiff"]) {
+            if (updatesDeltaBase && i == [encodings count] && ![encodings containsObject:@"vcdiff"]) {
                 // RTL19d1: Base64-encoded non-delta message
                 [self setDeltaCodecBase:data identifier:identifier];
             }
@@ -202,7 +204,7 @@
             }
 
             // RTL19e
-            if (data) {
+            if (data && updatesDeltaBase) {
                 [self setDeltaCodecBase:data identifier:identifier];
             }
         } else {

@@ -296,4 +296,101 @@ class DeltaCodecTests: XCTestCase {
         XCTAssertEqual(channel.state, .attached)
         XCTAssertNil(channel.errorReason)
     }
+
+    // RTL19: the base payload is the data of the last message on the channel, so a presence message's or annotation's data mustn't replace it.
+
+    func test__005__DeltaCodec__decoding__should_not_use_presence_data_as_the_delta_base() throws {
+        try checkDeltaIsAppliedToLastChannelMessage(afterReceiving: #"{"action":14,"id":"presenceConnection:0","channel":"%@","timestamp":1700000000000,"presence":[{"action":2,"id":"presenceConnection:0:0","clientId":"mary","connectionId":"presenceConnection","data":"presence data"}]}"#) { channel, done in
+            channel.presence.subscribe(.enter) { member in
+                XCTAssertEqual(member.data as? String, "presence data")
+                done()
+            }
+        }
+    }
+
+    func test__006__DeltaCodec__decoding__should_not_use_annotation_data_as_the_delta_base() throws {
+        try checkDeltaIsAppliedToLastChannelMessage(afterReceiving: #"{"action":21,"id":"annotationConnection:0","channel":"%@","timestamp":1700000000000,"annotations":[{"action":0,"id":"annotationConnection:0:0","clientId":"mary","type":"reaction:distinct.v1","name":"like","messageSerial":"serial1","data":"annotation data"}]}"#) { channel, done in
+            channel.annotations.subscribe { annotation in
+                XCTAssertEqual(annotation.data as? String, "annotation data")
+                done()
+            }
+        }
+    }
+
+    /// Offline: receives a message, then `protocolMessageJSON` (its `%@` replaced by the channel name), then a delta from the first message, and checks that the delta is applied to the first message's data. `subscribe` subscribes to what `protocolMessageJSON` delivers, calling `done` once it arrives.
+    private func checkDeltaIsAppliedToLastChannelMessage(afterReceiving protocolMessageJSON: String, subscribe: @escaping (RealtimeChannel, @escaping () -> Void) -> Void) throws {
+        let test = Test()
+        let options = try AblyTests.clientOptions(for: test, key: "xxxx:xxxx")
+        options.autoConnect = false
+        options.useBinaryProtocol = false
+        let transportFactory = TestProxyTransportFactory()
+        options.testOptions.transportFactory = transportFactory
+        transportFactory.networkConnectEvent = { transport, _ in
+            (transport as! TestProxyTransport).simulateTransportSuccess()
+        }
+        let client = PubSubClient(options: options)
+        defer { client.dispose(); client.close() }
+
+        waitUntil(timeout: testTimeout) { done in
+            client.connection.once(.connected) { _ in
+                done()
+            }
+            client.connect()
+        }
+        // The connection is faked, so nothing can go over the real WebSocket.
+        let transport = try XCTUnwrap(client.internal.transport as? TestProxyTransport)
+        transport.ignoreSends = true
+
+        let channelName = test.uniqueChannelName()
+        let channelOptions = RealtimeChannelOptions()
+        channelOptions.params = ["delta": "vcdiff"]
+        let channel = client.channels.get(channelName, options: channelOptions)
+
+        func receive(_ json: String) {
+            AblyTests.queue.async {
+                _ = transport.receive(with: json.data(using: .utf8)!)
+            }
+        }
+
+        waitUntil(timeout: testTimeout) { done in
+            channel.attach { error in
+                XCTAssertNil(error)
+                done()
+            }
+            receive(#"{"action":11,"channel":"\#(channelName)"}"#)
+        }
+
+        // A fixture from delta-codec-cocoa's own tests: the delta, applied to `base`, gives `expected`.
+        let base = "fhgj fhgj input0 fhgj fhgj"
+        let delta = "1sPEAAABGgAQHgAFBAIxIDEgTx8CGgUAEA=="
+        let expected = "fhgj fhgj input1 fhgj fhgj 1 O"
+
+        waitUntil(timeout: testTimeout) { done in
+            channel.subscribe("m1") { message in
+                XCTAssertEqual(message.data as? String, base)
+                done()
+            }
+            receive(#"{"action":15,"id":"m1","channel":"\#(channelName)","timestamp":1700000000000,"messages":[{"id":"m1:0","name":"m1","data":"\#(base)"}]}"#)
+        }
+
+        waitUntil(timeout: testTimeout) { done in
+            subscribe(channel, done)
+            receive(String(format: protocolMessageJSON, channelName))
+        }
+
+        waitUntil(timeout: testTimeout) { done in
+            // RTL18: a delta that fails to decode makes the channel reattach.
+            channel.once(.attaching) { stateChange in
+                XCTFail("The delta failed to decode: \(String(describing: stateChange.reason))")
+                done()
+            }
+            channel.subscribe("m2") { message in
+                XCTAssertEqual(message.data as? String, expected)
+                XCTAssertNil(message.encoding)
+                done()
+            }
+            receive(#"{"action":15,"id":"m2","channel":"\#(channelName)","timestamp":1700000000001,"messages":[{"id":"m2:0","name":"m2","data":"\#(delta)","encoding":"utf-8/vcdiff/base64","extras":{"delta":{"from":"m1:0","format":"vcdiff"}}}]}"#)
+        }
+        XCTAssertEqual(channel.state, .attached)
+    }
 }

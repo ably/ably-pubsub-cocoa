@@ -459,7 +459,7 @@ class HttpClientPresenceTests: XCTestCase {
         }
 
         var decodeNumberOfCalls = 0
-        let hook = channel.internal.dataEncoder.testSuite_injectIntoMethod(after: #selector(ARTDataEncoder.decode(_:encoding:))) {
+        let hook = channel.internal.dataEncoder.testSuite_injectIntoMethod(after: #selector(ARTDataEncoder.decode(_:encoding:updatesDeltaBase:))) {
             decodeNumberOfCalls += 1
         }
         defer { hook.remove() }

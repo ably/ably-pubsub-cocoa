@@ -294,7 +294,7 @@ art_dispatch_sync(_queue, ^{
         ARTAnnotation *annotation = [a annotationByPopulatingFieldsFromProtocolMessage:message index:index++ timeProvider:_realtime.rest.timeProvider];
         if (annotation.data && dataEncoder) {
             NSError *decodeError = nil;
-            annotation = [annotation decodeDataWithEncoder:dataEncoder error:&decodeError];
+            annotation = [annotation decodeDataWithEncoder:dataEncoder updatesDeltaBase:NO error:&decodeError]; // RTL19: not a channel message
             if (decodeError != nil) {
                 ARTErrorInfo *errorInfo = [ARTErrorInfo wrap:[ARTErrorInfo createWithCode:ARTErrorUnableToDecodeMessage message:decodeError.localizedFailureReason] prepend:@"Failed to decode data: "];
                 ARTLogError(self.logger, @"RT:%p C:%p (%@) %@", _realtime, _channel, _channel.name, errorInfo.message);

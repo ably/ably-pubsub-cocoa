@@ -20,7 +20,6 @@
 @implementation ARTDataEncoder {
     id<ARTChannelCipher> _cipher;
     ARTDeltaCodec *_deltaCodec;
-    NSString *_baseId;
 }
 
 - (instancetype)initWithCipherParams:(ARTCipherParams *)params logger:(ARTInternalLog *)logger error:(NSError **)error {
@@ -44,14 +43,17 @@
     return self;
 }
 
-- (void)setDeltaCodecBase:(nullable id)data identifier:(NSString *)identifier {
-    _baseId = identifier;
+// The delta codec's base id check isn't used: every base and delta is given the same empty id, so the check always passes.
+// RTL20 is checked by ARTRealtimeChannel instead, against Message.extras.delta.from.
+static NSString *const ARTDeltaCodecUnusedId = @"";
+
+- (void)setDeltaCodecBase:(nullable id)data {
     if ([data isKindOfClass:[NSData class]]) {
-        [_deltaCodec setBase:data withId:identifier];
+        [_deltaCodec setBase:data withId:ARTDeltaCodecUnusedId];
     }
     else if ([data isKindOfClass:[NSString class]]) {
         // PC3a
-        [_deltaCodec setBase:[data dataUsingEncoding:NSUTF8StringEncoding] withId:identifier];
+        [_deltaCodec setBase:[data dataUsingEncoding:NSUTF8StringEncoding] withId:ARTDeltaCodecUnusedId];
     }
 }
 
@@ -124,13 +126,9 @@
 }
 
 - (ARTDataEncoderOutput *)decode:(id)data encoding:(NSString *)encoding updatesDeltaBase:(BOOL)updatesDeltaBase {
-    return [self decode:data identifier:@"" encoding:encoding updatesDeltaBase:updatesDeltaBase];
-}
-
-- (ARTDataEncoderOutput *)decode:(id)data identifier:(NSString *)identifier encoding:(NSString *)encoding updatesDeltaBase:(BOOL)updatesDeltaBase {
     if (!data || !encoding ) {
         if (updatesDeltaBase) {
-            [self setDeltaCodecBase:data identifier:identifier];
+            [self setDeltaCodecBase:data];
         }
         return [[ARTDataEncoderOutput alloc] initWithData:data encoding:encoding errorInfo:nil];
     }
@@ -141,7 +139,7 @@
 
     if (updatesDeltaBase && !([[encodings lastObject] isEqualToString: @"base64"] || [encodings containsObject:@"vcdiff"])) {
         // RTL19d2: Non-Base64-encoded non-delta message
-        [self setDeltaCodecBase:data identifier:identifier];
+        [self setDeltaCodecBase:data];
     }
 
     for (NSUInteger i = [encodings count]; i > 0; i--) {
@@ -162,7 +160,7 @@
 
             if (updatesDeltaBase && i == [encodings count] && ![encodings containsObject:@"vcdiff"]) {
                 // RTL19d1: Base64-encoded non-delta message
-                [self setDeltaCodecBase:data identifier:identifier];
+                [self setDeltaCodecBase:data];
             }
         } else if ([encoding isEqualToString:@""] || [encoding isEqualToString:@"utf-8"]) {
             if ([data isKindOfClass:[NSData class]]) { // E. g. when decrypted.
@@ -194,7 +192,7 @@
             }
         } else if ([encoding isEqualToString:@"vcdiff"] && _deltaCodec && [data isKindOfClass:[NSData class]]) {
             NSError *decodeError;
-            data = [_deltaCodec applyDelta:data deltaId:identifier baseId:_baseId error:&decodeError];
+            data = [_deltaCodec applyDelta:data deltaId:ARTDeltaCodecUnusedId baseId:ARTDeltaCodecUnusedId error:&decodeError];
 
             if (decodeError) {
                 errorInfo = [ARTErrorInfo createWithCode:ARTErrorUnableToDecodeMessage message:decodeError.localizedDescription];
@@ -205,7 +203,7 @@
 
             // RTL19e
             if (data && updatesDeltaBase) {
-                [self setDeltaCodecBase:data identifier:identifier];
+                [self setDeltaCodecBase:data];
             }
         } else {
             errorInfo = [ARTErrorInfo createWithCode:ARTErrorInvalidMessageDataOrEncoding

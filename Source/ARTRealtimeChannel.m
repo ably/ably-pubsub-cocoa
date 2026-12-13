@@ -1299,9 +1299,15 @@ art_dispatch_sync(_queue, ^{
     });
 }
 
+// Also reached from `channels.get(name, options:)` on an existing channel (RTS3c).
+// History and message lookups go through the REST channel, so it must decode with the same options.
+- (void)setOptions_nosync:(ARTChannelOptions *_Nullable)options {
+    [super setOptions_nosync:options];
+    [self.restChannel setOptions_nosync:options];
+}
+
 - (void)setOptions_nosync:(ARTRealtimeChannelOptions *_Nullable)options callback:(nullable ARTCallback)callback {
     [self setOptions_nosync:options];
-    [self.restChannel setOptions_nosync:options];
 
     if (!options.modes && !options.params) {
         if (callback)

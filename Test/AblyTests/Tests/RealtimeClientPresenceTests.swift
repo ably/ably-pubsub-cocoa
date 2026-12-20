@@ -2521,6 +2521,72 @@ class RealtimeClientPresenceTests: XCTestCase {
         }
     }
 
+    // RTP8e, RTL16
+    func test__079b__Presence__enter__data_should_be_decrypted_with_a_cipher_set_by_setOptions_after_the_channel_was_created() throws {
+        let test = Test()
+        let options = try AblyTests.clientOptions(for: test, key: "xxxx:xxxx")
+        options.autoConnect = false
+        options.useBinaryProtocol = false
+        let transportFactory = TestProxyTransportFactory()
+        options.testOptions.transportFactory = transportFactory
+        transportFactory.networkConnectEvent = { transport, _ in
+            (transport as! TestProxyTransport).simulateTransportSuccess()
+        }
+        let client = PubSubClient(options: options)
+        defer { client.dispose(); client.close() }
+
+        waitUntil(timeout: testTimeout) { done in
+            client.connection.once(.connected) { _ in
+                done()
+            }
+            client.connect()
+        }
+        // The connection is faked, so nothing can go over the real WebSocket.
+        let transport = try XCTUnwrap(client.internal.transport as? TestProxyTransport)
+        transport.ignoreSends = true
+
+        let (keyData, ivData, items) = AblyTests.loadCryptoTestData("crypto-data-128")
+        let testMessage = items[0]
+
+        // The cipher is set on a channel that already exists, rather than passed to get(_:options:).
+        let channelName = test.uniqueChannelName()
+        let channel = client.channels.get(channelName)
+        waitUntil(timeout: testTimeout) { done in
+            let cipherParams = CipherParams(algorithm: "aes", key: keyData as CipherKeyCompatible, iv: ivData)
+            channel.setOptions(RealtimeChannelOptions(cipher: cipherParams)) { error in
+                XCTAssertNil(error)
+                done()
+            }
+        }
+
+        waitUntil(timeout: testTimeout) { done in
+            channel.attach { error in
+                XCTAssertNil(error)
+                done()
+            }
+            let attachedMessage = ARTProtocolMessage()
+            attachedMessage.action = .attached
+            attachedMessage.channel = channelName
+            AblyTests.queue.async {
+                transport.receive(attachedMessage)
+            }
+        }
+
+        // An ENTER whose data is encrypted with the channel's cipher, decoded from the wire like a real one.
+        let presenceMember = #"{"action":2,"id":"otherConnection:0:0","clientId":"mary","connectionId":"otherConnection","data":"\#(testMessage.encrypted.data)","encoding":"\#(testMessage.encrypted.encoding)"}"#
+        let protocolMessageJSON = #"{"action":14,"id":"otherConnection:0","channel":"\#(channelName)","timestamp":1700000000000,"presence":[\#(presenceMember)]}"#
+        waitUntil(timeout: testTimeout) { done in
+            channel.presence.subscribe(.enter) { member in
+                XCTAssertEqual(member.data as? String, testMessage.encoded.data)
+                XCTAssertNil(member.encoding)
+                done()
+            }
+            AblyTests.queue.async {
+                _ = transport.receive(with: protocolMessageJSON.data(using: .utf8)!)
+            }
+        }
+    }
+
     // RTP17
 
     // RTP17b

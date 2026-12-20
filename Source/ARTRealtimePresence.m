@@ -181,7 +181,6 @@ typedef NS_ENUM(NSUInteger, ARTPresenceSyncState) {
     dispatch_queue_t _userQueue;
     NSMutableArray<ARTQueuedMessage *> *_pendingPresence;
     ARTEventEmitter<ARTEvent *, ARTPresenceMessage *> *_eventEmitter;
-    ARTDataEncoder *_dataEncoder;
 
     ARTPresenceSyncState _syncState;
     ARTEventEmitter<ARTEvent * /*ARTSyncState*/, id> *_syncEventEmitter;
@@ -204,7 +203,6 @@ typedef NS_ENUM(NSUInteger, ARTPresenceSyncState) {
         _logger = logger;
         _timeProvider = _realtime.rest.options.testOptions.timeProvider;
         _eventEmitter = [[ARTInternalEventEmitter alloc] initWithQueue:_queue timeProvider:_timeProvider];
-        _dataEncoder = _channel.dataEncoder;
         _members = [NSMutableDictionary new];
         _internalMembers = [NSMutableDictionary new];
         _syncState = ARTPresenceSyncInitialized;
@@ -706,12 +704,14 @@ art_dispatch_sync(_queue, ^{
 }
 
 - (void)onMessage:(ARTProtocolMessage *)message {
+    // Read on each message, as setOptions replaces the channel's encoder (RTL16)
+    ARTDataEncoder *dataEncoder = _channel.dataEncoder;
     int i = 0;
     for (ARTPresenceMessage *p in message.presence) {
         ARTPresenceMessage *member = p;
-        if (member.data && _dataEncoder) {
+        if (member.data && dataEncoder) {
             NSError *decodeError = nil;
-            member = [p decodeWithEncoder:_dataEncoder error:&decodeError];
+            member = [p decodeWithEncoder:dataEncoder error:&decodeError];
             if (decodeError != nil) {
                 ARTErrorInfo *errorInfo = [ARTErrorInfo wrap:[ARTErrorInfo createWithCode:ARTErrorUnableToDecodeMessage message:decodeError.localizedFailureReason] prepend:@"Failed to decode data: "];
                 ARTLogError(self.logger, @"RT:%p C:%p (%@) %@", _realtime, _channel, _channel.name, errorInfo.message);
